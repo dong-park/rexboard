@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/vanducng/rexboard/compare/v0.37.0...v0.37.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **board:** only-kept follows the current view ([#189](https://github.com/vanducng/rexboard/issues/189)) ([3ed6695](https://github.com/vanducng/rexboard/commit/3ed669503afe776f0585db1816fb31c5146c67d7))
+
 ## [0.37.0](https://github.com/vanducng/rexboard/compare/v0.36.1...v0.37.0) (2026-12-06)
 
 
