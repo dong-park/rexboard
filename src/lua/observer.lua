@@ -41,8 +41,10 @@ end)
 -- Every terminal block the board has a row for, with the session and window it was announced in.
 local placed = {}
 
+-- nil when the call fails, so a failed call is not read as every block closed.
 local function terminal_blocks(session_id)
-  local listed = rex.call("session.list_blocks", { session_id = session_id }) or {}
+  local listed = rex.call("session.list_blocks", { session_id = session_id })
+  if not listed then return end
   local out = {}
   for _, b in ipairs(listed.blocks or {}) do
     if b.creator_name == term then out[#out + 1] = b end
@@ -56,8 +58,10 @@ end
 -- moved, and one no longer placed leaves the board and is announced again once it is placed.
 -- A renamed pane sends nothing else either, so a placed block's label is compared the same way.
 local function reconcile(session_id)
+  local blocks = terminal_blocks(session_id)
+  if not blocks then return end
   local listed = {}
-  for _, b in ipairs(terminal_blocks(session_id)) do
+  for _, b in ipairs(blocks) do
     listed[b.block_id] = true
     local id, at = b.block_id, placed[b.block_id]
     if b.placement ~= "placed" then
@@ -96,7 +100,15 @@ end
 rex.on("block_created", function(_, ev) reconcile(ev.session_id) end)
 rex.on("session_view_changed", function(_, ev) reconcile(ev.session_id) end)
 
+-- The block_closed Rex sends a minute after a close can come after an undo placed the pane again.
+local function still_placed(session_id, block_id)
+  for _, b in ipairs(terminal_blocks(session_id) or {}) do
+    if b.block_id == block_id then return b.placement == "placed" end
+  end
+end
+
 rex.on("block_closed", function(_, ev)
+  if placed[ev.block_id] and still_placed(ev.session_id, ev.block_id) then return end
   placed[ev.block_id] = nil
   emit({ type = "block_closed", session_id = ev.session_id, block_id = ev.block_id })
 end)

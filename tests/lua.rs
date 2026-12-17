@@ -50,6 +50,9 @@ fn observer_follows_a_block_through_placing_moves_detaches_renames_and_closes() 
             "block_created undo",
             "block_closed undo",
             "block_closed undo",
+            "block_created undo",
+            "window_closed ",
+            "block_closed undo",
         ]
     );
 }

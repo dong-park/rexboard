@@ -3,6 +3,7 @@
 local dir = assert(arg[1], "usage: observer-harness.lua <src/lua dir>")
 
 local handlers = {}
+local failing = false
 local blocks = { { block_id = "boot", creator_name = "com.superlogical.terminal", placement = "detached" } }
 rex = {
   json = {
@@ -15,7 +16,10 @@ rex = {
   on = function(name, fn) handlers[name] = fn end,
   every = function() end,
   call = function(method)
-    if method == "session.list_blocks" then return { blocks = blocks } end
+    if method == "session.list_blocks" then
+      if failing then return nil, "failed" end
+      return { blocks = blocks }
+    end
     if method == "session.list" then return { sessions = { { session_id = "s" } } } end
     if method == "session.view" then return { windows = { { window_id = "w" } } } end
     return {}
@@ -128,3 +132,16 @@ fire("session_view_changed", {})
 blocks = with(nil)
 fire("session_view_changed", {})
 fire("block_closed", { block_id = "undo" })
+
+-- A failed list_blocks call drops nothing. A block_closed that comes after an undo placed the pane
+-- again is ignored; a pane that is still placed when its block_closed comes is not left behind.
+blocks = with(block("undo", "placed"))
+fire("session_view_changed", {})
+failing = true
+fire("session_view_changed", {})
+fire("window_closed", { window_id = "w9" })
+failing = false
+fire("block_closed", { block_id = "undo" })
+fire("session_view_changed", {})
+blocks = with(nil)
+fire("session_view_changed", {})
