@@ -706,7 +706,9 @@ impl Columns {
     /// columns and then the usage ones, each the last one first but EFFORT, which goes first of
     /// them. A fixed width is not fitted.
     pub fn fit(&mut self, board: u16, longest: &Longest, widths: &BTreeMap<String, Value>) {
-        let set = |name: &str| width_set(widths, name);
+        // A 0 for a built-in column hides it, and is planned as a width of 0 until it goes.
+        let zero = |name: &str| widths.get(name).and_then(Value::as_u64) == Some(0);
+        let set = |name: &str| (zero(name).then_some(0)).or_else(|| width_set(widths, name));
         let total: usize = self.cols.iter().map(|(_, w)| *w).sum();
         // MSG's floor, by whether any usage column is still showing: it drops with them.
         let normal_for = |usage: bool| match set("msg") {
@@ -851,6 +853,30 @@ impl Columns {
             if let Some(last) = (self.cols.iter_mut()).rev().find(|(c, _)| unfixed(c.id)) {
                 last.1 += left;
             }
+        }
+        let hidden = |id: Col| {
+            let name = match id {
+                Col::Host => "host",
+                Col::Session => "session",
+                Col::Window => "window",
+                Col::Block => "block",
+                Col::Msg => "msg",
+                _ => return false,
+            };
+            zero(name)
+        };
+        let freed: usize = (self.cols.iter())
+            .filter(|(c, _)| hidden(c.id))
+            .map(|(_, w)| *w)
+            .sum();
+        self.cols.retain(|(c, _)| !hidden(c.id));
+        let unfixed = |id: Col| (longest.fields.iter()).any(|f| f.id == id && f.fixed.is_none());
+        let to = (self.cols.iter())
+            .rposition(|(c, _)| unfixed(c.id))
+            .or_else(|| self.cols.iter().position(|(c, _)| c.id == Col::Msg))
+            .or(self.cols.len().checked_sub(1));
+        if let Some(at) = to {
+            self.cols[at].1 += freed;
         }
     }
 
