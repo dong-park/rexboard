@@ -4014,6 +4014,38 @@ mod extension_tests {
     }
 
     #[test]
+    fn a_zero_width_hides_the_column_and_its_room_goes_to_the_last_unfixed_field() {
+        let mut app = configured(2, 0, false);
+        app.widths = BTreeMap::from([
+            ("session".to_owned(), 8.into()),
+            ("window".to_owned(), 0.into()),
+            ("block".to_owned(), 0.into()),
+            ("msg".to_owned(), 0.into()),
+        ]);
+        for width in [140u16, 200, 250] {
+            let columns = app.columns(width, usize::from(width));
+            let text = header(&app, width);
+            assert!(
+                [Col::Window, Col::Block, Col::Msg]
+                    .iter()
+                    .all(|c| !columns.has(*c)),
+                "{width}: {text}"
+            );
+            assert!(
+                !text.contains('…') && !text.contains("MSG"),
+                "{width}: {text}"
+            );
+            assert_eq!(columns.width(Col::Session), 8, "{width}");
+            let sum: usize = columns.cols.iter().map(|(_, w)| *w).sum();
+            assert_eq!(sum, usize::from(width), "{width}: {text}");
+            assert!(
+                columns.width(Col::Field("session-prefix.project")) > 24,
+                "{width}: PROJECT takes the rest: {text}"
+            );
+        }
+    }
+
+    #[test]
     fn host_is_planned_with_the_parts_and_fixed_parts_still_leave_msg_its_floor() {
         let mut app = configured(0, 0, false);
         app.widths = BTreeMap::from([
