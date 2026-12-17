@@ -57,19 +57,26 @@ fire("block_closed", { block_id = "gone" })
 blocks = { block("late", "placed"), block("now", "placed") }
 fire("session_view_changed", {})
 
-blocks = { block("dup", "detached") }
+local kept = { block("late", "placed"), block("now", "placed") }
+local function plus(...)
+  local out = {}
+  for i, b in ipairs(kept) do out[i] = b end
+  for _, b in ipairs({ ... }) do out[#out + 1] = b end
+  return out
+end
+blocks = plus(block("dup", "detached"))
 fire("session_created", { session = { session_id = "s" } })
-blocks = { block("boot", "detached"), block("dup", "placed") }
+blocks = plus(block("boot", "detached"), block("dup", "placed"))
 fire("block_created", { block_id = "dup" })
 fire("session_view_changed", {})
 
-blocks = { block("boot", "placed"), block("dup", "placed") }
+blocks = plus(block("boot", "placed"), block("dup", "placed"))
 fire("session_view_changed", {})
 fire("session_view_changed", {})
 
 -- A block that moves to another window is moved, and before its old window closes, or the board
 -- would drop it with that window. One that is detached leaves, and is announced once when placed.
-local rest = { block("boot", "placed"), block("dup", "placed") }
+local rest = plus(block("boot", "placed"), block("dup", "placed"))
 local function with(extra)
   local out = {}
   for i, b in ipairs(rest) do out[i] = b end
@@ -97,6 +104,7 @@ local function named(id, label)
   b.label = label
   return b
 end
+rest[#rest + 1] = block("mv", "placed", "w1")
 blocks = with(named("nm", "old"))
 fire("block_created", { block_id = "nm" })
 fire("session_view_changed", {})
@@ -106,3 +114,17 @@ fire("session_view_changed", {})
 blocks = with(named("nm", nil))
 fire("session_view_changed", {})
 fire("session_view_changed", {})
+
+-- A pane a person closes in Rex leaves the session's blocks at once, but Rex holds it about a minute
+-- for undo before block_closed. It leaves the board when it leaves the list, and comes back if undone.
+rest[#rest + 1] = named("nm", nil)
+blocks = with(block("undo", "placed"))
+fire("block_created", { block_id = "undo" })
+blocks = with(nil)
+fire("session_view_changed", {})
+fire("session_view_changed", {})
+blocks = with(block("undo", "placed"))
+fire("session_view_changed", {})
+blocks = with(nil)
+fire("session_view_changed", {})
+fire("block_closed", { block_id = "undo" })

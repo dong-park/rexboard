@@ -56,7 +56,9 @@ end
 -- moved, and one no longer placed leaves the board and is announced again once it is placed.
 -- A renamed pane sends nothing else either, so a placed block's label is compared the same way.
 local function reconcile(session_id)
+  local listed = {}
   for _, b in ipairs(terminal_blocks(session_id)) do
+    listed[b.block_id] = true
     local id, at = b.block_id, placed[b.block_id]
     if b.placement ~= "placed" then
       if at then
@@ -77,6 +79,17 @@ local function reconcile(session_id)
         emit({ type = "label", kind = "block", session_id = session_id, id = id, label = b.label })
       end
     end
+  end
+  -- A pane a person closes leaves the list at once; Rex holds it about a minute for undo before
+  -- block_closed. It leaves the board now, and an undo places it again.
+  local gone = {}
+  for id, at in pairs(placed) do
+    if at.session == session_id and not listed[id] then gone[#gone + 1] = id end
+  end
+  table.sort(gone)
+  for _, id in ipairs(gone) do
+    placed[id] = nil
+    emit({ type = "block_closed", session_id = session_id, block_id = id })
   end
 end
 
