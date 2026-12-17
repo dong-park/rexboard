@@ -845,6 +845,12 @@ impl Columns {
             (self.cols.iter()).position(|(c, _)| c.id == Col::Msg),
         ) {
             self.cols[msg].1 = self.cols[msg].1.min(width);
+            let left = total.saturating_sub(self.cols.iter().map(|(_, w)| *w).sum());
+            let unfixed =
+                |id: Col| (longest.fields.iter()).any(|f| f.id == id && f.fixed.is_none());
+            if let Some(last) = (self.cols.iter_mut()).rev().find(|(c, _)| unfixed(c.id)) {
+                last.1 += left;
+            }
         }
     }
 

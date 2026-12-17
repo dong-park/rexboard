@@ -3978,6 +3978,42 @@ mod extension_tests {
     }
 
     #[test]
+    fn a_fixed_msg_gives_the_room_it_leaves_to_the_last_unfixed_field() {
+        let mut app = configured(2, 0, false);
+        app.widths = BTreeMap::from([
+            ("session".to_owned(), 8.into()),
+            ("window".to_owned(), 1.into()),
+            ("block".to_owned(), 1.into()),
+            ("msg".to_owned(), 5.into()),
+        ]);
+        for width in [140u16, 200, 250] {
+            let columns = app.columns(width, usize::from(width));
+            let sum: usize = columns.cols.iter().map(|(_, w)| *w).sum();
+            assert_eq!(sum, usize::from(width), "{width}: {}", header(&app, width));
+            assert_eq!(columns.width(Col::Msg), 5, "{width}");
+            let project = Col::Field("session-prefix.project");
+            assert!(
+                columns.width(project) > 24,
+                "{width}: PROJECT takes the rest: {}",
+                header(&app, width)
+            );
+        }
+        app.widths
+            .insert("session-prefix.project".to_owned(), 20.into());
+        let columns = app.columns(250, 250);
+        assert_eq!(
+            columns.width(Col::Field("session-prefix.project")),
+            20,
+            "a fixed field stays fixed"
+        );
+        assert!(
+            columns.width(Col::Field("fake.rig")) > 24,
+            "the field before it takes the rest: {}",
+            header(&app, 250)
+        );
+    }
+
+    #[test]
     fn host_is_planned_with_the_parts_and_fixed_parts_still_leave_msg_its_floor() {
         let mut app = configured(0, 0, false);
         app.widths = BTreeMap::from([
