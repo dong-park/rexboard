@@ -140,6 +140,7 @@ fire("session_view_changed", {})
 failing = true
 fire("session_view_changed", {})
 fire("window_closed", { window_id = "w9" })
+fire("block_closed", { block_id = "undo" })
 failing = false
 fire("block_closed", { block_id = "undo" })
 fire("session_view_changed", {})

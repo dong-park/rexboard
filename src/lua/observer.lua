@@ -101,8 +101,11 @@ rex.on("block_created", function(_, ev) reconcile(ev.session_id) end)
 rex.on("session_view_changed", function(_, ev) reconcile(ev.session_id) end)
 
 -- The block_closed Rex sends a minute after a close can come after an undo placed the pane again.
+-- A failed call counts as placed; the next reconcile drops the pane once it is listed as gone.
 local function still_placed(session_id, block_id)
-  for _, b in ipairs(terminal_blocks(session_id) or {}) do
+  local blocks = terminal_blocks(session_id)
+  if not blocks then return true end
+  for _, b in ipairs(blocks) do
     if b.block_id == block_id then return b.placement == "placed" end
   end
 end
