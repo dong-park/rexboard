@@ -1,6 +1,6 @@
 # 8. One style system
 
-**Status:** Accepted, 2026-10-27. Amended 2026-10-27
+**Status:** Accepted, 2026-10-27. Amended 2026-12-25
 
 ## Context
 
@@ -23,4 +23,4 @@ The board shows about 40 rows that must be read at a glance, in terminals with d
 
 ## Supersedes
 
-Per-screen colours, and `●` and `◐` for state (wide in some terminals), and the emoji-capable `✖`. Amended 2026-10-27: icons and markdown.
+Per-screen colours, and `●` and `◐` for state (wide in some terminals), and the emoji-capable `✖`. Amended 2026-10-27: icons and markdown. Amended 2026-12-25: ANSI colours are the default theme, and `ui.toml` may pick another ([22](0022-ui-toml-changes-the-look-and-the-keys.md)).

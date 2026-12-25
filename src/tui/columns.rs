@@ -1103,7 +1103,7 @@ impl Columns {
 
 /// The kind when the row has one (`permission`, `question`), since the glyph already says
 /// blocked; else the state word.
-fn state(row: &Row) -> String {
+pub fn state(row: &Row) -> String {
     match &row.pane.kind {
         Some(kind) if !row.suspect && !kind.is_empty() => kind.clone(),
         _ => state_word(row),

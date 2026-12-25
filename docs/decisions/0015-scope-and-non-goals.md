@@ -1,6 +1,6 @@
 # 15. Scope and non-goals
 
-**Status:** Accepted, 2026-10-27
+**Status:** Accepted, 2026-10-27. Amended 2026-12-25
 
 ## Context
 
@@ -16,7 +16,7 @@ These are out of scope:
 - Reading transcripts, or scraping screens to detect state.
 - A plugin API inside Rex, or sidebar badges: Rex documents neither.
 - In-process plugins: an extension is a process with JSON in and out ([4](0004-extensions-not-a-built-in-core.md)).
-- Themes, and user-defined columns, views or layouts: extension fields are the only addition.
+- User-defined views. (Themes, row layouts, keys and commands are in scope since [22](0022-ui-toml-changes-the-look-and-the-keys.md).)
 - An extension registry, installer or sandbox, and installing anything on its own.
 - Editing a harness config rexboard has no merge for.
 - History or charts from usage.

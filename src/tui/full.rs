@@ -195,7 +195,7 @@ fn keys(width: usize) -> Line<'static> {
     let mut spans = Vec::new();
     let mut used = 0;
     // The footer's keys, most needed first; a narrow terminal drops them from the end.
-    let listed = super::keys::FULL
+    let listed = super::keys::full()
         .iter()
         .filter(|entry| !entry.keys.is_empty())
         .map(|entry| (entry.keys, entry.word));

@@ -446,7 +446,7 @@ impl App {
         if !self.clicks() || self.prompting() || items.is_empty() || self.full.is_some() {
             return;
         }
-        if self.height >= HEADED && y == HEADER_ROW {
+        if self.list.rows.is_empty() && self.height >= HEADED && y == HEADER_ROW {
             let columns = self.columns(self.width, list);
             if let Some(letter) = columns.at(usize::from(x), self.sort).and_then(|c| c.letter) {
                 self.sort_by(letter);
@@ -454,10 +454,13 @@ impl App {
             return;
         }
         let (first, offset, room) = self.drawn.get();
-        if let Some(below) = y.checked_sub(first).map(usize::from)
-            && below < room
-            && let Some(&Item::Row(i)) = items.get(offset + below)
-        {
+        let at = y.checked_sub(first).map(usize::from).and_then(|below| {
+            match self.under.borrow().as_ref() {
+                Some(under) => under.get(below).copied(),
+                None => (below < room).then_some(offset + below),
+            }
+        });
+        if let Some(&Item::Row(i)) = at.and_then(|at| items.get(at)) {
             self.selected = Some(Spot::Row(self.rows[i].key.clone()));
         }
     }

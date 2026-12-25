@@ -160,7 +160,11 @@ impl App {
         self.view = view;
         if self.clicks() && !self.told_table {
             self.told_table = true;
-            self.say("click a header to sort · hold Option (iTerm2) or Shift to select text");
+            self.say(if self.list.rows.is_empty() {
+                "click a header to sort · hold Option (iTerm2) or Shift to select text"
+            } else {
+                "click a row to select it · hold Option (iTerm2) or Shift to select text"
+            });
         }
         // A row in a group this view keeps folded rests on that group's header, as `z` does.
         if let Some(group) = self.current().and_then(|row| bucket(&self.view, row))
