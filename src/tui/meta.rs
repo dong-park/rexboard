@@ -93,7 +93,8 @@ const GLYPH_TRACKS: [usize; 2] = [47, 73];
 pub fn lines(app: &App, row: &Row, width: usize, board: usize) -> Vec<Line<'static>> {
     let columns = app.columns(u16::try_from(board).unwrap_or(u16::MAX), board);
     // A column is on screen when the list draws it whole, not when it only sits in `columns`.
-    let drawn = |id| columns.drawn(id, board);
+    let laid = !app.list.rows.is_empty();
+    let drawn = |id| !laid && columns.drawn(id, board);
     let title = bare_title(&row.pane.title);
     let usage = row.usage.as_ref();
     let fact = |fact: Fact, value: String| (fact.label(row, app.nerd).to_owned(), value);
@@ -132,7 +133,7 @@ pub fn lines(app: &App, row: &Row, width: usize, board: usize) -> Vec<Line<'stat
         .fields
         .iter()
         .filter(|(f, _)| {
-            !columns.cols.iter().any(|(c, _)| {
+            laid || !columns.cols.iter().any(|(c, _)| {
                 matches!(c.id, Col::Field(id) if id == f.id) && columns.drawn(c.id, board)
             })
         })
@@ -209,6 +210,9 @@ fn field_label(field: &Field, nerd: bool) -> String {
 /// Whether the list row already says where the pane is: its SESSION, WINDOW and BLOCK, or WHERE
 /// with all three labels, drawn whole as the list draws them, twin suffixes and cuts included.
 fn list_shows_place(app: &App, columns: &Columns, row: &Row, board: usize) -> bool {
+    if !app.list.rows.is_empty() {
+        return false;
+    }
     let Some(at) = app.rows.iter().position(|r| r.key == row.key) else {
         return false;
     };

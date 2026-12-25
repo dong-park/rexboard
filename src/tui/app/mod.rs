@@ -130,6 +130,8 @@ pub enum Effect {
         letter: Option<char>,
         label: String,
     },
+    /// Run a command of ui.toml's on this row.
+    Shell(Box<super::shell::Shell>),
     Reconnect,
     Quit,
 }
@@ -260,6 +262,12 @@ pub struct App {
     /// The first item the list keeps its place by, apart from the line a `↓ N more` would give
     /// back: what the next draw starts from, so a draw with no key gives the same frame.
     pub scrolled: std::cell::Cell<usize>,
+    /// Under ui.toml's `[list]`, the item each line from `drawn`'s first shows.
+    pub under: std::cell::RefCell<Option<Vec<usize>>>,
+    /// ui.toml's `[list]`; with no rows the list is the usual columns.
+    pub list: super::ui::List,
+    /// `ui.toml bad: line 3` while the file cannot be used.
+    pub ui_bad: Option<String>,
     /// Whether the list was drawn with blank rows between its groups, which it is while they fit.
     pub spaced: std::cell::Cell<bool>,
     /// When each hideable column last had a value in the filtered list, so one that loses its
@@ -467,6 +475,38 @@ impl App {
             .map(|(text, _)| text.as_str())
     }
 
+    /// A changed ui.toml, or the one the board starts with. A bad one changes nothing but says so.
+    pub fn restyle(&mut self, ui: Result<super::ui::Ui, super::ui::Bad>) {
+        match ui {
+            Ok(ui) => {
+                super::theme::set_palette(ui.palette());
+                keys::install(&ui.keys);
+                self.pending = None;
+                self.list = ui.list;
+                if self.ui_bad.take().is_some() {
+                    self.failed = None;
+                }
+            }
+            Err(bad) => {
+                self.ui_bad = Some(bad.short);
+                self.failed = Some(bad.why);
+            }
+        }
+    }
+
+    /// Whether what is typed is text, not keys.
+    pub fn typing(&self) -> bool {
+        self.filtering || self.commanding || self.answer.is_some() || self.doing.is_some()
+    }
+
+    fn shell(&self, at: usize) -> Option<Effect> {
+        let command = keys::command(at)?;
+        Some(Effect::Shell(Box::new(super::shell::Shell::new(
+            &command,
+            self.current(),
+        ))))
+    }
+
     pub fn handle(&mut self, key: KeyEvent) -> Option<Effect> {
         self.handle_at(key, Instant::now())
     }
@@ -482,8 +522,11 @@ impl App {
         let k = K::of(key);
         let stops = match key.code {
             KeyCode::Esc => self.waiting || self.once && self.jumping,
-            KeyCode::Char('q') => self.once && self.jumping,
-            _ => false,
+            _ => {
+                self.once
+                    && self.jumping
+                    && k.is_some_and(|k| keys::find(keys::board(), &[k]) == Some(Act::Quit) && !k.1)
+            }
         };
         if stops {
             self.waiting = false;
@@ -565,12 +608,12 @@ impl App {
         {
             return self.after(prefix, k, now);
         }
-        if keys::starts(keys::BOARD, k) {
+        if keys::starts(keys::board(), k) {
             self.pending = k.char();
             self.pending_quiet = self.quiet;
             return None;
         }
-        let act = keys::find(keys::BOARD, &[k])?;
+        let act = keys::find(keys::board(), &[k])?;
         self.act(act, k, now)
     }
 
@@ -604,7 +647,7 @@ impl App {
             }
             ('o' | 'f' | '"', _) => {}
             _ => {
-                let act = keys::find(keys::BOARD, &[K(KeyCode::Char(prefix), false), k])?;
+                let act = keys::find(keys::board(), &[K(KeyCode::Char(prefix), false), k])?;
                 return self.act(act, k, now);
             }
         }
@@ -625,6 +668,7 @@ impl App {
                     | Act::Back
                     | Act::Close
                     | Act::Actions
+                    | Act::User(_)
             )
         {
             return None;
@@ -715,8 +759,9 @@ impl App {
                 self.keep_selection_visible();
             }
             // `q` closes the layer in front, and quits only from the bare board.
-            Act::Quit if self.keys && k.0 == KeyCode::Char('q') => self.keys = false,
+            Act::Quit if self.keys && !k.1 => self.keys = false,
             Act::Quit => return Some(Effect::Quit),
+            Act::User(at) => return self.shell(at),
             Act::Leave => {}
         }
         None

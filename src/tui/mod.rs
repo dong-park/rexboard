@@ -14,9 +14,12 @@ mod meta;
 mod numbers;
 mod prefs;
 pub(crate) mod query;
+mod rows;
 pub(crate) mod screen;
+mod shell;
 mod status;
 mod theme;
+mod ui;
 mod view;
 mod views;
 mod vt;
@@ -201,6 +204,8 @@ fn board(pick: bool, once: bool, open: &OpenArgs) -> Result<Option<Row>> {
     // serve and say so.
     client::QUIET.store(true, Ordering::Relaxed);
     let mut app = start_app(pick, once, open)?;
+    let (mut watch, ui) = ui::Watch::start();
+    app.restyle(ui);
     let mut saved = app.board_prefs();
     let flagged = !open.keep.is_empty();
     let (tx, rx) = mpsc::channel();
@@ -221,7 +226,14 @@ fn board(pick: bool, once: bool, open: &OpenArgs) -> Result<Option<Row>> {
     let mut numbers = (!once && !pick).then(numbers::Publisher::start);
     let mut tick = Instant::now();
     let mut captured = false;
+    let mut run: Option<Box<shell::Shell>> = None;
     loop {
+        if let Some(shell) = run.take() {
+            sync_off(&mut captured);
+            if let Err(why) = shell::in_terminal(&shell, &mut terminal) {
+                app.failed = Some(why);
+            }
+        }
         let size = terminal.size().unwrap_or_default();
         (app.width, app.height) = (size.width, size.height);
         sync_mouse(&mut std::io::stdout(), &app, &mut captured);
@@ -244,20 +256,30 @@ fn board(pick: bool, once: bool, open: &OpenArgs) -> Result<Option<Row>> {
                 match event::read().unwrap_or_else(|_| leave()) {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
                         let before = pick.then(|| app.view_sort());
-                        match app.handle(key) {
-                            Some(Effect::Quit) => return Ok(None),
-                            Some(Effect::Jump(row)) if once => land(*row),
-                            Some(Effect::Back) if once => {
-                                let tx = tx.clone();
-                                thread::spawn(move || {
-                                    let row = jump::previous()
-                                        .map(Box::new)
-                                        .map_err(|err| err.to_string());
-                                    let _ = tx.send(Msg::Back(row));
-                                });
+                        let typed = if app.typing() {
+                            vec![key]
+                        } else {
+                            keys::latin(key)
+                        };
+                        for key in typed {
+                            match app.handle(key) {
+                                Some(Effect::Quit) => return Ok(None),
+                                Some(Effect::Jump(row)) if once => land(*row),
+                                Some(Effect::Back) if once => {
+                                    let tx = tx.clone();
+                                    thread::spawn(move || {
+                                        let row = jump::previous()
+                                            .map(Box::new)
+                                            .map_err(|err| err.to_string());
+                                        let _ = tx.send(Msg::Back(row));
+                                    });
+                                }
+                                Some(Effect::Shell(shell)) if !shell.background => {
+                                    run = Some(shell);
+                                }
+                                Some(effect) => act(effect, &tx, &generation),
+                                None => {}
                             }
-                            Some(effect) => act(effect, &tx, &generation),
-                            None => {}
                         }
                         keep_pick(&app, before, &tx, &generation);
                         keep_board(&app, &mut saved, flagged, &tx, &generation);
@@ -293,8 +315,13 @@ fn board(pick: bool, once: bool, open: &OpenArgs) -> Result<Option<Row>> {
             changed |= due;
             match effect {
                 Some(Effect::Jump(row)) if once => land(*row),
+                Some(Effect::Shell(shell)) if !shell.background => run = Some(shell),
                 Some(effect) => act(effect, &tx, &generation),
                 None => {}
+            }
+            if let Some(ui) = watch.poll(now) {
+                app.restyle(ui);
+                changed = true;
             }
             app.note_card(now);
             if let Some(effect) = app.auto_tail(now).or_else(|| app.live(now)) {
@@ -357,6 +384,13 @@ fn sync_mouse(out: &mut impl std::io::Write, app: &App, on: &mut bool) {
     if app.clicks() != *on {
         *on = app.clicks();
         let _ = mouse_capture(out, *on);
+    }
+}
+
+/// Capture off while another program has the terminal; the next draw turns it on again.
+fn sync_off(on: &mut bool) {
+    if std::mem::take(on) {
+        let _ = mouse_capture(&mut std::io::stdout(), false);
     }
 }
 

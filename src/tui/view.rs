@@ -31,7 +31,7 @@ const STOPPED: &str = "serve stopped · R reconnects";
 /// The `?` table: the board's keymap, and while extensions declare fields, a row for their sort
 /// letters after the built-in ones, naming each field and, when it differs, its extension.
 pub fn key_rows(app: &App) -> Vec<(String, String)> {
-    let mut rows: Vec<(String, String)> = keys::BOARD
+    let mut rows: Vec<(String, String)> = keys::board()
         .iter()
         .filter(|entry| !entry.keys.is_empty())
         .map(|entry| {
@@ -82,6 +82,7 @@ pub fn draw(frame: &mut Frame, app: &App, now: DateTime<Utc>) {
         return super::full::draw(frame, app, full, row, now);
     }
     let area = frame.area();
+    frame.buffer_mut().set_style(area, theme::base());
     app.card_drawn.set(CardDrawn::default());
     let card = app.card_shown();
     let [top, _gap, body, bottom] = Layout::vertical([
@@ -134,7 +135,9 @@ fn card_height(app: &App, now: DateTime<Utc>, body: Rect, headed: bool) -> u16 {
             let room = usize::from(rows.saturating_sub(FOOTER_GAP));
             super::card::lines(app, now, usize::from(body.width), room).len() as u16 + FOOTER_GAP
         };
-        let mut height = fixed_height(app, body, headed).max(lines(most)).min(most);
+        let mut height = fixed_height(app, now, body, headed)
+            .max(lines(most))
+            .min(most);
         // A digit picks only an option the card drew, so the card takes rows from the list,
         // all of them if it must, until every option shows.
         while height < body.height {
@@ -151,13 +154,13 @@ fn card_height(app: &App, now: DateTime<Utc>, body: Rect, headed: bool) -> u16 {
         let table = super::card::lines(app, now, usize::from(body.width), 0).len() as u16;
         return (table + FOOTER_GAP).min(most);
     }
-    fixed_height(app, body, headed).min(most)
+    fixed_height(app, now, body, headed).min(most)
 }
 
 /// tui.json's `card_height`: its rows, or its percent of the body and at least 8. By default 40%
 /// of the body, and more when the list is short: the card takes the rows the list leaves empty,
 /// so there is no blank band between them.
-fn fixed_height(app: &App, body: Rect, headed: bool) -> u16 {
+fn fixed_height(app: &App, now: DateTime<Utc>, body: Rect, headed: bool) -> u16 {
     let percent = match app.card_height {
         Some(CardHeight::Rows(rows)) => return rows,
         Some(CardHeight::Percent(percent)) => percent,
@@ -174,7 +177,12 @@ fn fixed_height(app: &App, body: Rect, headed: bool) -> u16 {
         .filter(|item| matches!(item, Item::Header { .. }))
         .count();
     // The list's rows and a blank one between it and the card.
-    let need = items.len() + groups.saturating_sub(1) + usize::from(headed) + 1;
+    let listed = if app.list.rows.is_empty() {
+        items.len()
+    } else {
+        super::rows::height(&app.list, app, &items, usize::from(body.width), now)
+    };
+    let need = listed + groups.saturating_sub(1) + usize::from(headed) + 1;
     let spare = usize::from(body.height).saturating_sub(need.max(1));
     rows.max(u16::try_from(spare).unwrap_or(u16::MAX))
 }
@@ -197,7 +205,7 @@ fn prefix_keys(app: &App, prefix: char, width: usize) -> Line<'static> {
         ]
     } else {
         keys::after(
-            keys::BOARD,
+            keys::board(),
             keys::K(KeyCode::Char(prefix), false),
             app.tuning.digits(),
         )
@@ -344,6 +352,7 @@ fn alerts(app: &App, width: usize) -> String {
         .map(|(host, state)| format!("{host} {state}"))
         .collect();
     alerts.extend(app.config_bad.clone());
+    alerts.extend(app.ui_bad.clone());
     let failed: Vec<&str> = app
         .ext_runs
         .iter()
@@ -454,6 +463,10 @@ fn list(frame: &mut Frame, area: Rect, app: &App, board: Rect, now: DateTime<Utc
         );
         return;
     }
+    if !app.list.rows.is_empty() {
+        return super::rows::draw(frame, area, app, &app.list, now);
+    }
+    *app.under.borrow_mut() = None;
     let width = usize::from(area.width);
     let columns = app.columns(board.width, width);
     let area = if board.height >= HEADED {
@@ -518,22 +531,7 @@ fn list(frame: &mut Frame, area: Rect, app: &App, board: Rect, now: DateTime<Utc
         )
     };
     let mut shown = 0;
-    let header_line = |item: &Item, selected: bool| match item {
-        Item::Header {
-            bucket,
-            count,
-            folded,
-        } => group_header_line(
-            &app.group_title(bucket),
-            *count,
-            *folded,
-            app.is_kept(bucket),
-            group_mark(app, bucket),
-            selected,
-            width,
-        ),
-        _ => Line::default(),
-    };
+    let header_line = |item: &Item, selected: bool| item_header(app, item, selected, width);
     let mut lines: Vec<Line> = sticky
         .map(|at| header_line(&items[at], false))
         .into_iter()
@@ -568,6 +566,26 @@ fn list(frame: &mut Frame, area: Rect, app: &App, board: Rect, now: DateTime<Utc
         ));
     }
     frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// A group's header line, or a blank one for any other item.
+pub(super) fn item_header(app: &App, item: &Item, selected: bool, width: usize) -> Line<'static> {
+    match item {
+        Item::Header {
+            bucket,
+            count,
+            folded,
+        } => group_header_line(
+            &app.group_title(bucket),
+            *count,
+            *folded,
+            app.is_kept(bucket),
+            group_mark(app, bucket),
+            selected,
+            width,
+        ),
+        _ => Line::default(),
+    }
 }
 
 /// What an empty list says: why nothing matches, or how serve is.
@@ -686,7 +704,7 @@ fn scroll_offset(
 }
 
 /// The header of the group the row at `offset` is in, when that row is first on the screen.
-fn sticky_header(items: &[Item], offset: usize, room: usize) -> Option<usize> {
+pub(super) fn sticky_header(items: &[Item], offset: usize, room: usize) -> Option<usize> {
     if offset == 0 || room < 2 || !matches!(items.get(offset), Some(Item::Row(_))) {
         return None;
     }
@@ -736,7 +754,7 @@ fn group_header_line(
 }
 
 /// The rows past `from` that the list cannot show, counting a folded group's rows.
-fn hidden_below(items: &[Item], from: usize) -> usize {
+pub(super) fn hidden_below(items: &[Item], from: usize) -> usize {
     items
         .iter()
         .skip(from)
@@ -752,7 +770,7 @@ fn hidden_below(items: &[Item], from: usize) -> usize {
         .sum()
 }
 
-fn is_selected(app: &App, item: &Item) -> bool {
+pub(super) fn is_selected(app: &App, item: &Item) -> bool {
     match (item, &app.selected) {
         (Item::Row(i), Some(Spot::Row(key))) => &app.rows[*i].key == key,
         (
@@ -895,14 +913,16 @@ fn key_bar(app: &App, width: usize) -> Line<'static> {
             .copied()
             .filter(|&act| act != Act::CardDown || app.card_shown())
             .filter(|&act| act != Act::Marked || app.marked_shown())
-            .filter_map(|act| keys::entry(keys::BOARD, act))
+            .filter_map(|act| keys::entry(keys::board(), act))
+            .filter(|entry| !entry.keys.is_empty())
             .map(|entry| (keys::short(entry), entry.text(app.tuning.digits()).1))
             .collect()
     };
     let (quit_key, quit_what) = if app.pick {
         ("esc", " cancel")
     } else {
-        ("q", " quit")
+        let quit = keys::entry(keys::board(), Act::Quit).map_or("", keys::short);
+        (if quit.is_empty() { "ctrl-c" } else { quit }, " quit")
     };
     let quit = format!("{quit_key}{quit_what}");
     let mut shown: Vec<(&str, &str)> = Vec::new();

@@ -1,6 +1,6 @@
 # 6. A vim keymap from one table
 
-**Status:** Accepted, 2026-10-27
+**Status:** Accepted, 2026-10-27. Amended 2026-12-25
 
 ## Context
 
@@ -24,5 +24,7 @@ The operator lives in vim and in a stock Rex window, and wants the board's keys 
 - Every chord is checked against stock Rex with a raw-byte probe before a release.
 
 ## Supersedes
+
+Amended 2026-12-25: the table is the default, and `ui.toml` may change it ([22](0022-ui-toml-changes-the-look-and-the-keys.md)).
 
 The k9s-style capital sort letters (`S A T R O W E N B M`) and `ctrl+s` for bulk seen.

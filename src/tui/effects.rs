@@ -278,6 +278,14 @@ pub(super) fn act(effect: Effect, tx: &Sender<Msg>, generation: &Arc<AtomicU64>)
                 let _ = tx.send(Msg::Say(text));
             });
         }
+        Effect::Shell(shell) => {
+            thread::spawn(move || {
+                let _ = tx.send(match shell::behind(&shell) {
+                    Ok(()) => Msg::Say(format!("{}: done", shell.name)),
+                    Err(why) => Msg::Failed(why),
+                });
+            });
+        }
         Effect::Reconnect => listen(&tx, generation),
         Effect::Quit => {}
     }

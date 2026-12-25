@@ -21,7 +21,7 @@ These decide between options the records do not cover.
 | [3](0003-the-agent-tells-rex-rexboard-shows-it.md) | The agent tells Rex, rexboard shows it | Accepted; install bullet superseded by 13; amended |
 | [4](0004-extensions-not-a-built-in-core.md) | Extensions, not a built-in core | Accepted; amended |
 | [5](0005-the-cli-is-the-api.md) | The CLI is the API | Accepted; amended |
-| [6](0006-vim-keymap-from-one-table.md) | A vim keymap from one table | Accepted |
+| [6](0006-vim-keymap-from-one-table.md) | A vim keymap from one table | Accepted; amended |
 | [7](0007-acting-on-panes-is-guarded.md) | Acting on panes is guarded | Accepted |
 | [8](0008-one-style-system.md) | One style system | Accepted; amended |
 | [9](0009-release-and-install.md) | Release and install | Accepted |
@@ -30,13 +30,14 @@ These decide between options the records do not cover.
 | [12](0012-scope-and-non-goals.md) | Scope and non-goals | Superseded by 15 |
 | [13](0013-rexboard-ships-the-hooks-it-relies-on.md) | rexboard ships the hooks it relies on | Accepted; amended |
 | [14](0014-writes-to-user-config-are-explicit-reversible-and-fail-open.md) | Writes to user config are explicit, reversible and fail open | Accepted |
-| [15](0015-scope-and-non-goals.md) | Scope and non-goals | Accepted |
+| [15](0015-scope-and-non-goals.md) | Scope and non-goals | Accepted; amended |
 | [16](0016-extensions-can-offer-actions.md) | Extensions can offer actions | Accepted |
 | [17](0017-pick-keeps-its-view-and-sort-in-its-own-file.md) | `pick` keeps its view and sort in its own file | Accepted; amended |
 | [18](0018-rows-can-be-marked.md) | Rows can be marked | Accepted |
 | [19](0019-the-board-opens-where-it-was-left.md) | The board opens where it was left | Accepted; amended |
 | [20](0020-the-board-can-show-only-the-groups-you-keep.md) | The board can show only the groups you keep | Accepted; amended |
 | [21](0021-only-kept-uses-the-current-views-grouping.md) | Only-kept uses the current view's grouping | Accepted |
+| [22](0022-ui-toml-changes-the-look-and-the-keys.md) | `ui.toml` changes the look and the keys | Accepted |
 
 ## Adding or changing one
 

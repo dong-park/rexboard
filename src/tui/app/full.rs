@@ -63,12 +63,12 @@ impl App {
     pub(super) fn full_key(&mut self, key: K, now: Instant) -> Option<Effect> {
         let page = self.full_page().1 as isize;
         let act = match self.pending.take() {
-            Some(prefix) => keys::find(keys::FULL, &[keys::K(KeyCode::Char(prefix), false), key]),
-            None if keys::starts(keys::FULL, key) => {
+            Some(prefix) => keys::find(keys::full(), &[keys::K(KeyCode::Char(prefix), false), key]),
+            None if keys::starts(keys::full(), key) => {
                 self.pending = key.char();
                 return None;
             }
-            None => keys::find(keys::FULL, &[key]),
+            None => keys::find(keys::full(), &[key]),
         };
         match act? {
             Act::Leave => self.full = None,

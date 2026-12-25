@@ -72,7 +72,7 @@ A value is an exact label, or a glob: `*` stands for any run of characters, none
 
 serve applies the rules, so the board, `pick` and `ls` show the same marks: an [extension](extensions.md#the-response) can mark rows too, and serve unions both. Your own `*` on the board marks rows too ([favorites](tui.md#favorites), kept in `favorites.json`, not in this file). `ls --json` gives each row `marked` and `marked_by` (`["config"]`, with an extension `["config", "team"]`, and `favorite` last), and `ls --marked` lists only the marked rows (`--marked SOURCE` one source's, see [`ls`](cli.md#rexboard-ls)). `ls --direct` applies them too, but runs no extension, so it sees no `field` match. A broad glob can mark most of the board; `rexboard ls --marked` shows what the rules catch. The board draws a mark as `*` before the row's number, see [Marked rows](tui.md#marked-rows). `'` on the board and in `pick` goes to a marked row, and `rexboard next --marked` does the same from a script. [Decision 18](decisions/0018-rows-can-be-marked.md) records the design.
 
-The board's own display settings live in `tui.json`, not here; see [TUI](tui.md#tuijson).
+The board's own display settings live in `tui.json`, not here; see [TUI](tui.md#tuijson). Themes, row layouts and keys are in `ui.toml`; see [Look and keys](ui.md).
 
 ## `[hooks.ask]`
 

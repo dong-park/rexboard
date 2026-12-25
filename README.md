@@ -66,6 +66,7 @@ rexboard reads Rex and writes to a pane you chose, through Rex: a jump, an answe
 - [CLI](docs/cli.md): every command, its output and exit codes
 - [Agent status](docs/agent-status.md): where a row's state comes from, decision signals, usage, and what to check when a row looks wrong
 - [Extensions](docs/extensions.md): add columns from any tool
+- [Look and keys](docs/ui.md): `ui.toml`, themes, row layouts, keys and your own commands
 - [Configuration](docs/configuration.md): `config.toml`
 - [System architecture](docs/system-architecture.md): the pieces, the files and what is written where
 - [Decisions](docs/decisions/README.md): why rexboard works the way it does
