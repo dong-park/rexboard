@@ -8,7 +8,7 @@
 #                lines of generic pane text), after sleeping $FAKE_REX_TAIL_SLEEP seconds when set,
 #                or for the answer script $FAKE_REX_SEND_REPLY (default {"ok":true})
 #   block close  exits 0, or 1 with $FAKE_REX_CLOSE_STDERR on stderr when that is set
-#   hosts        lists one remote host, mini
+#   hosts        prints the file $FAKE_REX_HOSTS when set, else lists one remote host, mini
 #   FAKE_REX_ENV_LOG  each call appends the REX_BLOCK, REX_SESSION and REX_CLIENT it sees (- if unset)
 if [ -n "${FAKE_REX_LOG:-}" ]; then
   printf '%s\n' "$*" >>"$FAKE_REX_LOG"
@@ -81,7 +81,11 @@ case " $* " in
     fi
     ;;
   " hosts --json ")
-    echo '{"hosts":[{"host":{"label":"mini"}}]}'
+    if [ -n "${FAKE_REX_HOSTS:-}" ]; then
+      cat "$FAKE_REX_HOSTS"
+    else
+      echo '{"hosts":[{"host":{"label":"mini"}}]}'
+    fi
     ;;
   *)
     echo "fake-rex: unsupported: $*" >&2
