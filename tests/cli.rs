@@ -1371,6 +1371,60 @@ fn serve_subscriber_gets_rows_as_soon_as_hosts_report() {
 }
 
 #[test]
+fn serve_follows_rex_hosts_while_a_board_is_open() {
+    use std::io::{BufRead, Write};
+    let serve = Serve::new();
+    let hosts = serve.dir.path().join("hosts.json");
+    let log = serve.dir.path().join("rex.log");
+    let mini = r#"{"hosts":[{"host":{"label":"mini"}}]}"#;
+    std::fs::write(&hosts, r#"{"hosts":[]}"#).unwrap();
+    serve
+        .cmd()
+        .env("FAKE_REX_HOSTS", &hosts)
+        .env("FAKE_REX_LOG", &log)
+        .args(["ls", "--json"])
+        .assert()
+        .success();
+    let scans = || {
+        let text = std::fs::read_to_string(&log).unwrap();
+        text.lines().filter(|line| *line == "hosts --json").count()
+    };
+    let before = scans();
+    std::fs::write(&hosts, mini).unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!(scans(), before, "no quick scans with no board open");
+
+    let mut stream = std::os::unix::net::UnixStream::connect(serve.socket()).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    writeln!(stream, r#"{{"cmd":"subscribe"}}"#).unwrap();
+    let mut lines = std::io::BufReader::new(stream).lines();
+    let mut until = |what: &str, done: &dyn Fn(&serde_json::Value) -> bool| {
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(10) {
+            let line: serde_json::Value =
+                serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+            if line["rows"].is_array() && done(&line) {
+                return;
+            }
+        }
+        panic!("the board never saw {what}");
+    };
+    let from_mini = |line: &serde_json::Value| {
+        let rows = line["rows"].as_array().unwrap();
+        rows.iter().any(|row| row["host"] == "mini")
+    };
+    until("the added host", &|line| {
+        line["hosts"]["mini"] == "up" && from_mini(line)
+    });
+    std::fs::write(&hosts, r#"{"hosts":[]}"#).unwrap();
+    until("the host go", &|line| {
+        line["hosts"]["mini"].is_null() && !from_mini(line)
+    });
+}
+
+#[test]
 fn serve_keeps_memory_of_a_host_that_stays_silent_for_a_run() {
     let serve = Serve::new();
     let observer = mini_with_done(&serve);

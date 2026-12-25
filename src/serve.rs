@@ -40,6 +40,9 @@ const SAVE_EVERY: Duration = Duration::from_secs(1);
 const HEARTBEAT: Duration = Duration::from_secs(1);
 const SUBSCRIBER_BUFFER: usize = 4;
 const RESCAN: Duration = Duration::from_secs(300);
+/// While a board is open, a host added to `rex hosts` shows this soon. Not always on: each scan
+/// adds lines to the Rex server's log.
+const RESCAN_HOSTS_WATCHED: Duration = Duration::from_secs(2);
 
 /// Debug builds take `var` in seconds, so a test can see a timer without waiting for it.
 fn timer(var: &str, default: Duration) -> Duration {
@@ -130,7 +133,7 @@ enum Msg {
     Ext(Report),
     /// Each local row's usage, by row key, as the usage files say now.
     Usage(BTreeMap<String, Usage>),
-    Hosts(Vec<String>),
+    Hosts(Result<Vec<String>>),
     Request(Request, SyncSender<String>),
 }
 
@@ -290,6 +293,11 @@ struct Reducer {
     /// Why a host is down or stopped, until it is up again.
     host_errors: BTreeMap<HostId, String>,
     restored: BTreeSet<HostId>,
+    hosts_scanned: Instant,
+    /// A host scan is running; the next waits for it, so an older answer never lands last.
+    hosts_scanning: bool,
+    /// Why the last host scan failed, so a failure that repeats is logged once.
+    hosts_bad: Option<String>,
     host_tx: Sender<(HostId, HostEvent)>,
     tx: Sender<Msg>,
     subscribers: Subscribers,
@@ -434,6 +442,9 @@ impl Reducer {
             hosts: BTreeMap::new(),
             host_errors: BTreeMap::new(),
             restored: BTreeSet::new(),
+            hosts_scanned: Instant::now(),
+            hosts_scanning: false,
+            hosts_bad: None,
             host_tx,
             tx,
             subscribers: Subscribers::default(),
@@ -526,6 +537,10 @@ impl Reducer {
             if now.duration_since(rescanned) >= rescan_every() {
                 rescanned = now;
                 self.rescan();
+            } else if self.subscribers.any()
+                && now.duration_since(self.hosts_scanned) >= RESCAN_HOSTS_WATCHED
+            {
+                self.scan_hosts();
             }
             if !self.announced && self.ready() {
                 // Subscribers that came before every host reported get rows now.
@@ -549,7 +564,7 @@ impl Reducer {
                         self.rows_changed();
                     }
                 }
-                Msg::Hosts(labels) => self.set_hosts(&labels),
+                Msg::Hosts(scan) => self.hosts_scan(scan),
                 Msg::Request(Request::Stop, reply) => {
                     offer(&reply, &json!({ "v": VERSION, "ok": true }).to_string());
                     break;
@@ -589,19 +604,46 @@ impl Reducer {
         }
     }
 
-    /// `rex hosts` can be slow over the network, so later scans run off the reducer thread.
     fn rescan(&mut self) {
         self.sync_extensions();
         self.sync_favorites();
         self.sync_letters();
+        self.scan_hosts();
+    }
+
+    /// `rex hosts` can be slow over the network, so later scans run off the reducer thread.
+    fn scan_hosts(&mut self) {
+        if self.hosts_scanning {
+            return;
+        }
+        self.hosts_scanning = true;
+        self.hosts_scanned = Instant::now();
         let tx = self.tx.clone();
         let exclude = self.exclude.clone();
-        thread::spawn(move || match collector::hosts_without(&exclude) {
-            Ok(labels) => {
-                let _ = tx.send(Msg::Hosts(labels));
-            }
-            Err(err) => eprintln!("serve: rex hosts failed, keeping the current hosts: {err}"),
+        thread::spawn(move || {
+            let _ = tx.send(Msg::Hosts(collector::hosts_without(&exclude)));
         });
+    }
+
+    fn hosts_scan(&mut self, scan: Result<Vec<String>>) {
+        self.hosts_scanning = false;
+        match scan {
+            Ok(labels) => {
+                self.hosts_bad = None;
+                let before: Vec<HostId> = self.hosts.keys().cloned().collect();
+                self.set_hosts(&labels);
+                if self.announced && !self.hosts.keys().eq(before.iter()) {
+                    self.rows_changed();
+                }
+            }
+            Err(err) => {
+                let why = err.to_string();
+                if self.hosts_bad.as_ref() != Some(&why) {
+                    eprintln!("serve: rex hosts failed, keeping the current hosts: {why}");
+                    self.hosts_bad = Some(why);
+                }
+            }
+        }
     }
 
     fn set_hosts(&mut self, labels: &[String]) {
@@ -637,6 +679,7 @@ impl Reducer {
         if !self.hosts.contains_key(host) || self.hosts[host] == "stopped" {
             return;
         }
+        let before = self.hosts[host];
         let changed = match event {
             HostEvent::Failed(err) => self.stop_host(host, err),
             event => match self.board.apply(host, event, chrono::Utc::now()) {
@@ -658,7 +701,8 @@ impl Reducer {
         if let Err(err) = state::append(&paths.transitions(), &self.board.take_transitions()) {
             eprintln!("serve: could not append transitions: {err}");
         }
-        if !changed.is_empty() {
+        // A host with no agent panes changes no row, yet the top bar shows its state.
+        if !changed.is_empty() || (self.announced && self.hosts[host] != before) {
             self.rows_changed();
         }
     }
@@ -1236,6 +1280,10 @@ struct Subscribers {
 impl Subscribers {
     fn add(&mut self, tx: SyncSender<String>, owed: bool) {
         self.subs.push((tx, owed));
+    }
+
+    fn any(&self) -> bool {
+        !self.subs.is_empty()
     }
 
     fn owe_all(&mut self) {
