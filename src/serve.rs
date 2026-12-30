@@ -322,6 +322,8 @@ struct Reducer {
     marks: Marks,
     /// `[hosts] exclude` from the last config.toml that read; a bad file keeps it.
     exclude: Vec<String>,
+    /// `[panes] detached`, kept the same way: what the running observers were started with.
+    detached: bool,
     /// Why config.toml could not be read, until a read succeeds.
     config_bad: Option<crate::config::Bad>,
     /// A config.toml has read well at least once since serve started.
@@ -461,6 +463,7 @@ impl Reducer {
             models: BTreeMap::new(),
             marks: Marks::default(),
             exclude: Vec::new(),
+            detached: false,
             config_bad: None,
             config_read: false,
             mark_warned: BTreeSet::new(),
@@ -667,10 +670,19 @@ impl Reducer {
         for host in want {
             if !self.collectors.contains_key(&host) {
                 let target = (host != "local").then(|| host.clone());
-                self.collectors
-                    .insert(host.clone(), Collector::spawn(target, self.host_tx.clone()));
+                let collector = Collector::spawn(target, self.detached, self.host_tx.clone());
+                self.collectors.insert(host.clone(), collector);
                 self.hosts.insert(host, "starting");
             }
+        }
+    }
+
+    /// Starts every host's observer again with the current settings. The rows stay until its
+    /// snapshot replaces them.
+    fn restart_collectors(&mut self) {
+        for (host, collector) in &mut self.collectors {
+            let target = (host != "local").then(|| host.clone());
+            *collector = Collector::spawn(target, self.detached, self.host_tx.clone());
         }
     }
 
@@ -1000,6 +1012,9 @@ impl Reducer {
         if let Ok(config) = loaded {
             self.config_read = true;
             self.exclude = config.hosts.exclude.clone();
+            if std::mem::replace(&mut self.detached, config.panes.detached) != self.detached {
+                self.restart_collectors();
+            }
             changed |= std::mem::replace(&mut self.models, config.models) != self.models;
             let marks = Marks::new(config.mark.as_ref());
             for why in &marks.skipped {

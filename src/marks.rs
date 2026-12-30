@@ -33,7 +33,7 @@ impl Key {
     fn value<'a>(&self, row: &'a Row) -> Option<&'a str> {
         match self {
             Key::Session => Some(&row.pane.session),
-            Key::Window => Some(&row.pane.tab),
+            Key::Window => Some(row.pane.window()),
             Key::Block => Some(&row.pane.pane),
             Key::Host => Some(&row.pane.host),
             Key::Field(id) => row.ext.get(id).map(String::as_str),

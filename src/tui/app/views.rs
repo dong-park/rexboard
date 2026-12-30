@@ -391,7 +391,7 @@ impl App {
                 // The block's name has room for a twin's ` #N`.
                 parts: [
                     widest(&|row| clean(&row.pane.session)).min(LABEL_MAX),
-                    widest(&|row| clean(&row.pane.tab)).min(LABEL_MAX),
+                    widest(&|row| clean(row.pane.window())).min(LABEL_MAX),
                     widest(&crate::output::name).min(LABEL_MAX) + 3,
                 ],
                 place: widest(&|row| {

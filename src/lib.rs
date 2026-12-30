@@ -126,7 +126,11 @@ fn ls(args: &LsArgs, json: bool) -> Result<()> {
     let value = rex::run_script(
         None,
         rex::SNAPSHOT,
-        &json!({ "host": args.host, "exclude": config.hosts.exclude }),
+        &json!({
+            "host": args.host,
+            "exclude": config.hosts.exclude,
+            "detached": config.panes.detached,
+        }),
     )?;
     let rex_version = value["rex_version"].as_str().map(str::to_owned);
     let version = rex_version
@@ -232,7 +236,9 @@ fn watch(args: &WatchArgs, json: bool) -> Result<()> {
         ));
     }
     let hosts = watch_hosts(args.host.as_deref())?;
-    let marks = marks::Marks::new(config::load()?.mark.as_ref());
+    let config = config::load()?;
+    let detached = config.panes.detached;
+    let marks = marks::Marks::new(config.mark.as_ref());
     for why in &marks.skipped {
         eprintln!("warning: config.toml {why}");
     }
@@ -245,7 +251,7 @@ fn watch(args: &WatchArgs, json: bool) -> Result<()> {
         .iter()
         .map(|host| {
             let id = host.as_deref().unwrap_or("local").to_owned();
-            (id, Collector::spawn(host.clone(), tx.clone()))
+            (id, Collector::spawn(host.clone(), detached, tx.clone()))
         })
         .collect();
     drop(tx);

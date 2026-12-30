@@ -1,15 +1,24 @@
 -- Runs src/lua/lib.lua and observer.lua against a stand-in for Rex's Lua API, then replays events.
--- Usage: lua observer-harness.lua <src/lua dir>. Each line printed is "<type> <block id>".
+-- Usage: lua observer-harness.lua <src/lua dir> [detached]. Each line printed is "<type> <block id>",
+-- and with `detached`, which follows detached panes, also the window it names (- for none).
 local dir = assert(arg[1], "usage: observer-harness.lua <src/lua dir>")
 
+local follow = arg[2] == "detached"
 local handlers = {}
 local failing = false
 local blocks = { { block_id = "boot", creator_name = "com.superlogical.terminal", placement = "detached" } }
 rex = {
+  args = follow and { detached = true } or nil,
   json = {
     encode = function(line)
       local block = line.block and line.block.block_id or line.block_id or line.id or ""
-      return line.type .. " " .. block
+      local out = line.type .. " " .. block
+      if line.type == "snapshot" then
+        for _, b in ipairs(line.sessions[1].detached or {}) do out = out .. "detached:" .. b.block_id end
+      elseif follow and line.window_id then
+        out = out .. " " .. (line.window_id == "" and "-" or line.window_id)
+      end
+      return out
     end,
   },
   block = { call = function() return {} end },
@@ -43,6 +52,23 @@ end
 local function fire(name, ev)
   ev.session_id = "s"
   if handlers[name] then handlers[name](nil, ev) end
+end
+
+if follow then
+  -- A pane is announced detached, moves into a window and out again on one row, and closes.
+  blocks = { block("boot", "detached"), block("task", "detached") }
+  fire("block_created", { block_id = "task" })
+  fire("session_view_changed", {})
+  blocks = { block("boot", "detached"), block("task", "placed") }
+  fire("session_view_changed", {})
+  blocks = { block("boot", "detached"), block("task", "detached") }
+  fire("window_closed", { window_id = "w" })
+  fire("session_view_changed", {})
+  -- A late block_closed for a pane that is still listed is ignored; a real close is not.
+  fire("block_closed", { block_id = "task" })
+  blocks = { block("boot", "detached") }
+  fire("block_closed", { block_id = "task" })
+  return
 end
 
 blocks = { block("late", "detached") }

@@ -57,26 +57,28 @@ end
 -- compared with what was announced: a block newly placed is announced, one in another window is
 -- moved, and one no longer placed leaves the board and is announced again once it is placed.
 -- A renamed pane sends nothing else either, so a placed block's label is compared the same way.
+-- When detached panes are followed, detaching is a move to window "" and placing is a move back,
+-- so the board keeps the row and what it knows of it.
 local function reconcile(session_id)
   local blocks = terminal_blocks(session_id)
   if not blocks then return end
   local listed = {}
   for _, b in ipairs(blocks) do
     listed[b.block_id] = true
-    local id, at = b.block_id, placed[b.block_id]
-    if b.placement ~= "placed" then
+    local id, at, window = b.block_id, placed[b.block_id], window_of(b)
+    if not followed(b) then
       if at then
         placed[id] = nil
         emit({ type = "block_closed", session_id = session_id, block_id = id })
       end
     elseif not at then
-      placed[id] = { session = session_id, window = b.window_id, label = b.label }
-      emit({ type = "block_created", session_id = session_id, window_id = b.window_id,
+      placed[id] = { session = session_id, window = window, label = b.label }
+      emit({ type = "block_created", session_id = session_id, window_id = window,
         block = block(rex, session_id, b) })
     else
-      if at.window ~= b.window_id then
-        at.window = b.window_id
-        emit({ type = "block_moved", session_id = session_id, block_id = id, window_id = b.window_id })
+      if at.window ~= window then
+        at.window = window
+        emit({ type = "block_moved", session_id = session_id, block_id = id, window_id = window })
       end
       if (at.label or "") ~= (b.label or "") then
         at.label = b.label
@@ -102,16 +104,16 @@ rex.on("session_view_changed", function(_, ev) reconcile(ev.session_id) end)
 
 -- The block_closed Rex sends a minute after a close can come after an undo placed the pane again.
 -- A failed call counts as placed; the next reconcile drops the pane once it is listed as gone.
-local function still_placed(session_id, block_id)
+local function still_followed(session_id, block_id)
   local blocks = terminal_blocks(session_id)
   if not blocks then return true end
   for _, b in ipairs(blocks) do
-    if b.block_id == block_id then return b.placement == "placed" end
+    if b.block_id == block_id then return followed(b) end
   end
 end
 
 rex.on("block_closed", function(_, ev)
-  if placed[ev.block_id] and still_placed(ev.session_id, ev.block_id) then return end
+  if placed[ev.block_id] and still_followed(ev.session_id, ev.block_id) then return end
   placed[ev.block_id] = nil
   emit({ type = "block_closed", session_id = ev.session_id, block_id = ev.block_id })
 end)

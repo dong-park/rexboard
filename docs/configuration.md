@@ -10,6 +10,10 @@ client = "studio"
 # `rex hosts` labels to leave out: no observer, no rows.
 exclude = ["build-box"]
 
+[panes]
+# Rows for agent panes that are in no Rex window, too.
+detached = true
+
 [extensions]
 # Only these run, by name.
 enabled = ["session-prefix"]
@@ -41,6 +45,7 @@ field."session-prefix.project" = "api-?"
 | --- | --- | --- | --- |
 | `client` | string | none | The Rex app that takes jumps on this host, by label (`rex client ls`) or client id. A label takes every unix connection of the app, which you want: Rex for Mac lists one app twice and only one connection has the window. An id names one connection, so jumps fail if it is the one with no window. `REX_CLIENT` wins. With neither, rexboard uses the one app on the unix socket, or fails with `AMBIGUOUS_CLIENT`. A remote host uses the app connected from this machine's Tailscale node |
 | `hosts.exclude` | array of strings | `[]` | Remote hosts to leave out of `ls`, `watch` and the board |
+| `panes.detached` | bool | `false` | Agent panes in no Rex window get rows too. See [Detached panes](#detached-panes) |
 | `extensions.enabled` | array of strings | `[]` | The [extensions](extensions.md) serve runs. A directory dropped in runs nothing until it is named here |
 | `extensions.dirs` | array of strings | `[]` | Roots to look in for extensions after `$XDG_CONFIG_HOME/rexboard/extensions`. `~/` is your home. The first extension of a name wins |
 | `extensions.settings.NAME` | table | `{}` | Handed to extension `NAME` in every request, untouched |
@@ -51,6 +56,21 @@ field."session-prefix.project" = "api-?"
 | `hooks.ask.label` | string | `decision` | The `ask` label on a matching row |
 
 A `[jump]` table is ignored.
+
+## Detached panes
+
+A Rex pane can run in no window: `session.detach_block` takes it out of its window and leaves it running, which is how a tool keeps an agent working in the background. By default such a pane has no row, and a pane that is detached leaves the board.
+
+With `detached = true` under `[panes]`, a detached pane has a row when it has a status record or runs a known agent; a detached shell has none, under `ls --all` too. Then:
+
+- `WHERE` and `WINDOW` say `detached` in place of the window's label, and so do the filter (`/window:detached`) and a `[[mark]]` rule's `window`. `ls --json` has `"detached": true` with an empty `window_id` and `tab`.
+- It is grouped as any other row: a question puts it in `NEEDS YOU`.
+- Detaching a pane or placing it again keeps its one row, with its age and whether it was seen. Closing it takes the row away. A favorite or a letter is kept by the pane's labels, window included, so it does not follow the pane out of its window; it is back when the pane returns to a window of that label.
+- A jump puts the pane in a new window of its session, named for the pane, and goes there. If the app refuses, the pane is detached again; if the app only does not answer in time, the pane stays in the window, since the app may still switch.
+- `show`, `answer` and `close` work as on any pane.
+- Rex sends no event when a detached pane is renamed, so the new name shows with the next change to the session's windows.
+
+[Decision 23](decisions/0023-detached-panes-can-have-rows.md) records why. serve starts its observers again when it reads a changed value.
 
 ## `[models]`
 
@@ -91,7 +111,7 @@ The hook reads this host's config on each `Stop`, so no agent restart is needed 
 
 serve reads the file when it starts and every 5 minutes; a new or changed `[[mark]]` rule marks rows at that read. After `rexboard serve --stop`, the next command starts a serve that reads it at once. `jump`, `next`, `pick`, `ls --direct`, `watch --raw`, `watch --direct`, `ext ls`, `ext test` and `ext run` read it each time they run, and `hook` at each `Stop`.
 
-A file that cannot be read, or that has a key rexboard does not know, fails those commands with `CONFIG` (exit 1), naming the file and the key; `hook` never fails on it (see [`[hooks.ask]`](#hooksask)). serve keeps going and loses nothing: while the file is bad, the host scan runs with no `[hosts] exclude` in a serve that has not read a good file yet, and with the last good one in a serve that has. Models and `[[mark]]` rules stay as the last good read left them (none, in a fresh serve). serve says so: the board's top bar shows `config.toml bad: line 12` in red, `ls` prints one `warning:` on stderr (exit 0), and `serve.log` has it once. Fixing the file clears all three at serve's next read, as above.
+A file that cannot be read, or that has a key rexboard does not know, fails those commands with `CONFIG` (exit 1), naming the file and the key; `hook` never fails on it (see [`[hooks.ask]`](#hooksask)). serve keeps going and loses nothing: while the file is bad, the host scan runs with no `[hosts] exclude` in a serve that has not read a good file yet, and with the last good one in a serve that has. Models, `[[mark]]` rules and `[panes] detached` stay as the last good read left them (none, in a fresh serve). serve says so: the board's top bar shows `config.toml bad: line 12` in red, `ls` prints one `warning:` on stderr (exit 0), and `serve.log` has it once. Fixing the file clears all three at serve's next read, as above.
 
 ## Which window a jump lands in
 

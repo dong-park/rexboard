@@ -112,6 +112,9 @@ fn find(rows: Vec<Row>, target: &str) -> Result<Row> {
         .ok_or_else(|| Error::NotFound(format!("no pane {target}")))
 }
 
+/// Rex's limit on a window's label.
+const WINDOW_LABEL_MAX: usize = 128;
+
 /// How long the app has to answer one `session.select`; jump.lua's own limit, under `rex do`'s 10s.
 const EACH: Duration = Duration::from_secs(5);
 
@@ -156,19 +159,20 @@ pub fn go_with(row: &Row, hooks: &Hooks) -> Result<()> {
         .map_or(PATIENCE, Duration::from_millis);
     let reply = land(
         &mut |select| {
-            rex::run_script_cancellable(
-                None,
-                SCRIPT,
-                &json!({
-                    "host": p.host,
-                    "session_id": p.session_id,
-                    "window_id": p.window_id,
-                    "block_id": p.block_id,
-                    "app_client": app_client,
-                    "select_ms": select.as_millis(),
-                }),
-                hooks.cancelled,
-            )
+            let mut args = json!({
+                "host": p.host,
+                "session_id": p.session_id,
+                "window_id": p.window_id,
+                "block_id": p.block_id,
+                "app_client": app_client,
+                "select_ms": select.as_millis(),
+            });
+            if p.detached {
+                let label: String = p.pane.chars().take(WINDOW_LABEL_MAX).collect();
+                args["detached"] = json!(true);
+                args["label"] = json!(label);
+            }
+            rex::run_script_cancellable(None, SCRIPT, &args, hooks.cancelled)
         },
         remote.then_some(patience),
         PACE,

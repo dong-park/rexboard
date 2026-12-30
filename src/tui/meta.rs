@@ -227,7 +227,7 @@ fn list_shows_place(app: &App, columns: &Columns, row: &Row, board: usize) -> bo
             room(Col::Block),
         );
         return squeeze(&clean(&row.pane.session), room(Col::Session)) == clean(&row.pane.session)
-            && squeeze(&clean(&row.pane.tab), room(Col::Window)) == clean(&row.pane.tab)
+            && squeeze(&clean(row.pane.window()), room(Col::Window)) == clean(row.pane.window())
             && block[at] == clean(&crate::output::name(row));
     }
     let host = columns.has(Col::Host) || app.view.group_by == Some(Key::Host);

@@ -21,6 +21,17 @@ local function block(api, session_id, b)
   }
 end
 
+-- Whether the board follows a pane: one in a window, and one in none when the caller asked for
+-- detached panes. Every placement but "placed" is no window, as Rex's API says to read it.
+local function followed(b)
+  return b.placement == "placed" or (rex.args and rex.args.detached) == true
+end
+
+-- The window a pane is in; "" for a detached one, which is how every line and the board name it.
+local function window_of(b)
+  return b.placement == "placed" and b.window_id or ""
+end
+
 local function session_entry(api, s, placed)
   local view = api.call("session.view", { session_id = s.session_id }) or {}
   local listed = api.call("session.list_blocks", { session_id = s.session_id }) or {}
@@ -30,14 +41,23 @@ local function session_entry(api, s, placed)
     windows[#windows + 1] = win
     by_id[w.window_id] = win
   end
+  local detached
   for _, b in ipairs(listed.blocks or {}) do
-    local win = by_id[b.window_id]
-    if win and b.creator_name == term and b.placement == "placed" then
-      win.blocks[#win.blocks + 1] = block(api, s.session_id, b)
-      if placed then placed[b.block_id] = { session = s.session_id, window = b.window_id, label = b.label } end
+    if b.creator_name == term and followed(b) then
+      local window, blocks = window_of(b), nil
+      if window == "" then
+        detached = detached or {}
+        blocks = detached
+      elseif by_id[window] then
+        blocks = by_id[window].blocks
+      end
+      if blocks then
+        blocks[#blocks + 1] = block(api, s.session_id, b)
+        if placed then placed[b.block_id] = { session = s.session_id, window = window, label = b.label } end
+      end
     end
   end
-  return { session_id = s.session_id, label = s.label, windows = windows }
+  return { session_id = s.session_id, label = s.label, windows = windows, detached = detached }
 end
 
 local function snapshot(api, placed)

@@ -220,7 +220,7 @@ pub(super) fn bar(
     };
     let left = if placed {
         // On a narrow bar the host gives way first, then the place, before the outcome.
-        let labels = [row.pane.session.as_str(), row.pane.tab.as_str()];
+        let labels = [row.pane.session.as_str(), row.pane.window()];
         let least = path(&labels, usize::MAX).width().min(12);
         let mut extra = vec![row.pane.host.clone()];
         while !extra.is_empty() && line(Some(""), &extra).width() + least > room {

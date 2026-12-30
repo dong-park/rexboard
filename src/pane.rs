@@ -27,6 +27,9 @@ pub struct SessionSnap {
     pub label: String,
     #[serde(default, deserialize_with = "seq")]
     pub windows: Vec<WindowSnap>,
+    /// The panes in no window, when `[panes] detached` asks for them.
+    #[serde(default, deserialize_with = "seq")]
+    pub detached: Vec<BlockSnap>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +81,7 @@ struct Owner {
 #[derive(Debug, Clone)]
 pub struct Source {
     pub session_id: String,
+    /// Empty for a detached pane.
     pub window_id: String,
     pub block_id: String,
     pub label: String,
@@ -136,6 +140,9 @@ pub struct Pane {
     pub session: String,
     pub window_id: String,
     pub tab: String,
+    /// The pane is in no Rex window, so `window_id` and `tab` are empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detached: bool,
     pub block_id: String,
     pub pane: String,
     pub title: String,
@@ -167,6 +174,11 @@ impl Pane {
     /// A pane with a status record or a known harness; the rest are plain shells.
     pub fn is_agent(&self) -> bool {
         self.source != "inferred" || self.harness.is_some()
+    }
+
+    /// The window's label as the board shows it: `detached` for a pane in none.
+    pub fn window(&self) -> &str {
+        if self.detached { "detached" } else { &self.tab }
     }
 
     pub fn in_tmux(&self) -> bool {
@@ -289,6 +301,7 @@ pub fn derive(host: &str, session: &str, tab: &str, src: &Source) -> Pane {
         session: session.to_owned(),
         window_id: src.window_id.clone(),
         tab: tab.to_owned(),
+        detached: src.window_id.is_empty(),
         block_id: src.block_id.clone(),
         pane: src.label.clone(),
         title: src.title.clone(),

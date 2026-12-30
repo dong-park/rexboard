@@ -17,6 +17,8 @@ pub struct Config {
     #[serde(default)]
     pub hosts: Hosts,
     #[serde(default)]
+    pub panes: Panes,
+    #[serde(default)]
     pub extensions: Extensions,
     /// `[models]`: a reported model name, exactly, and what the board shows for it.
     #[serde(default)]
@@ -85,6 +87,14 @@ pub struct Hosts {
     /// `rex hosts` labels rexboard leaves out.
     #[serde(default)]
     pub exclude: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panes {
+    /// Agent panes that are in no Rex window get rows too.
+    #[serde(default)]
+    pub detached: bool,
 }
 
 /// `$XDG_CONFIG_HOME/rexboard/config.toml`, else `~/.config/rexboard/config.toml`.

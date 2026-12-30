@@ -338,8 +338,11 @@ impl Board {
     }
 
     /// Rows in board order at `now`: by group, then longest in state first.
+    /// A detached pane with no agent has no row: nobody left a window open to come back to.
     pub fn rows(&self, now: DateTime<Utc>) -> Vec<Row> {
-        let mut entries: Vec<&Entry> = self.rows.values().collect();
+        let mut entries: Vec<&Entry> = (self.rows.values())
+            .filter(|e| !e.pane.detached || e.pane.is_agent())
+            .collect();
         entries.sort_by_key(|e| (e.group(now), urgency(e, now), e.since));
         entries.into_iter().map(|entry| entry.row(now)).collect()
     }
@@ -419,6 +422,10 @@ impl Board {
                 let src = Source::new(&session.session_id, &window.window_id, block);
                 keys.push(self.insert(host, src, now, seeded)?);
             }
+        }
+        for block in session.detached {
+            let src = Source::new(&session.session_id, "", block);
+            keys.push(self.insert(host, src, now, seeded)?);
         }
         Ok(keys)
     }
@@ -773,6 +780,87 @@ mod tests {
     fn block(id: &str, state: &str, updated_at: &str) -> Value {
         json!({ "block_id": id, "label": "shell", "title": "", "process": {},
             "records": [{ "state": state, "app": "claude-code", "updated_at": updated_at }] })
+    }
+
+    fn detached(blocks: Value) -> HostEvent {
+        line(
+            &json!({ "v": 1, "type": "snapshot", "sessions": [{
+                "session_id": "session:api", "label": "api",
+                "windows": [{ "window_id": "window:api", "label": "main", "blocks": {} }],
+                "detached": blocks,
+            }]})
+            .to_string(),
+        )
+    }
+
+    #[test]
+    fn a_detached_agent_has_a_row_and_a_detached_shell_none() {
+        let mut board = Board::default();
+        let ask = json!({ "block_id": "ask", "label": "Port the parser", "title": "", "process": {},
+            "records": [{ "state": "blocked", "kind": "question", "app": "pi",
+                "updated_at": "2026-01-01T00:00:00Z" }] });
+        let running = json!({ "block_id": "pi", "label": "seat", "title": "",
+            "process": { "name": "pi" }, "records": {} });
+        let shell = json!({ "block_id": "sh", "label": "shell", "title": "",
+            "process": { "name": "zsh" }, "records": {} });
+        board
+            .apply("local", &detached(json!([ask, running, shell])), at(0))
+            .unwrap();
+        let rows = board.rows(at(1));
+        let shown: Vec<_> = (rows.iter())
+            .map(|r| (r.pane.block_id.as_str(), r.group))
+            .collect();
+        assert_eq!(shown, [("ask", Group::NeedsYou), ("pi", Group::Unreported)]);
+        let pane = &rows[0].pane;
+        assert_eq!(
+            (pane.detached, pane.window_id.as_str(), pane.tab.as_str()),
+            (true, "", "")
+        );
+        assert_eq!(pane.kind.as_deref(), Some("question"));
+        // An agent that starts in it gives the shell a row.
+        let status = r#"{"v":1,"type":"status","session_id":"session:api","block_id":"sh","record_id":"","record":{"state":"working","app":"pi"}}"#;
+        board.apply("local", &line(status), at(2)).unwrap();
+        assert_eq!(row(&board, "sh").group, Group::Working);
+    }
+
+    #[test]
+    fn detaching_and_placing_a_pane_keeps_its_one_row_seen_and_since_and_closing_drops_it() {
+        let mut board = Board::default();
+        let done = block("b", "done", "2026-01-01T00:00:00Z");
+        board
+            .apply("local", &snapshot(json!([done])), at(0))
+            .unwrap();
+        board.mark_seen(&("local".into(), "b".into()));
+        let before = row(&board, "b");
+        let moved = |to: &str| {
+            line(
+                &json!({ "v": 1, "type": "block_moved", "session_id": "session:api",
+                "block_id": "b", "window_id": to })
+                .to_string(),
+            )
+        };
+        board.apply("local", &moved(""), at(5)).unwrap();
+        // Its window closes behind it, since it was the last pane there.
+        let closed =
+            r#"{"v":1,"type":"window_closed","session_id":"session:api","window_id":"window:api"}"#;
+        board.apply("local", &line(closed), at(5)).unwrap();
+        let away = row(&board, "b");
+        assert!(away.pane.detached && away.seen);
+        assert_eq!(away.since, before.since);
+        let opened = r#"{"v":1,"type":"window_created","session_id":"session:api","window_id":"w2","label":"two"}"#;
+        board.apply("local", &line(opened), at(6)).unwrap();
+        board.apply("local", &moved("w2"), at(6)).unwrap();
+        let back = row(&board, "b");
+        assert!(!back.pane.detached && back.seen);
+        assert_eq!(
+            (back.pane.tab.as_str(), &back.since),
+            ("two", &before.since)
+        );
+        assert_eq!(board.rows(at(7)).len(), 1);
+        board.apply("local", &moved(""), at(8)).unwrap();
+        let gone = r#"{"v":1,"type":"block_closed","session_id":"session:api","block_id":"b"}"#;
+        board.apply("local", &line(gone), at(9)).unwrap();
+        assert!(board.rows(at(9)).is_empty());
     }
 
     const PANE: &str = "block:web-claude";
