@@ -179,12 +179,14 @@ pub(crate) fn generic(pane: &Pane) -> bool {
 }
 
 /// WHERE's labels: `session › tab › pane`, or `session › tab` when the pane label is generic.
-/// `short` keeps two labels for narrow rows: `session › pane`, or `session › tab`.
+/// `short` keeps two labels for narrow rows: `session › pane`, or `session › tab`. A detached
+/// pane keeps `detached › pane`, so every width says it has no window.
 pub fn labels(row: &Row, short: bool) -> Vec<&str> {
     let p = &row.pane;
     match (generic(p), short) {
-        (true, _) => vec![&p.session, &p.tab],
-        (false, false) => vec![&p.session, &p.tab, &p.pane],
+        (true, _) => vec![&p.session, p.window()],
+        (false, false) => vec![&p.session, p.window(), &p.pane],
+        (false, true) if p.detached => vec![p.window(), &p.pane],
         (false, true) => vec![&p.session, &p.pane],
     }
 }
@@ -192,7 +194,8 @@ pub fn labels(row: &Row, short: bool) -> Vec<&str> {
 /// `labels`, and with `in_session` without the session, for a view whose headers name it.
 pub fn place_labels(row: &Row, short: bool, in_session: bool) -> Vec<&str> {
     let mut labels = labels(row, short);
-    if in_session {
+    let led_by_session = !(short && row.pane.detached && !generic(&row.pane));
+    if in_session && led_by_session {
         labels.remove(0);
     }
     labels
@@ -268,7 +271,7 @@ pub fn blocks(rows: &[Row], session: usize, window: usize, block: usize) -> Vec<
         .map(|row| {
             (
                 squeeze(&clean(&row.pane.session), session),
-                squeeze(&clean(&row.pane.tab), window),
+                squeeze(&clean(row.pane.window()), window),
                 squeeze(&name(row), block),
             )
         })
@@ -316,7 +319,7 @@ pub fn name(row: &Row) -> String {
     let name = if !generic(p) {
         &p.pane
     } else if title.is_empty() {
-        &p.tab
+        p.window()
     } else {
         title
     };
@@ -550,6 +553,23 @@ pub fn span(secs: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_detached_pane_says_so_at_every_width_and_keeps_the_session_out_under_its_header() {
+        let mut row = row("Port the parser", "", "");
+        (row.pane.session, row.pane.tab) = ("api".into(), String::new());
+        (row.pane.pane, row.pane.detached) = ("Port the parser".into(), true);
+        assert_eq!(labels(&row, false), ["api", "detached", "Port the parser"]);
+        assert_eq!(labels(&row, true), ["detached", "Port the parser"]);
+        for short in [false, true] {
+            assert_eq!(
+                place_labels(&row, short, true),
+                ["detached", "Port the parser"]
+            );
+        }
+        row.pane.pane = "shell".into();
+        assert_eq!(place_labels(&row, true, true), ["detached"]);
+    }
+
     use super::*;
 
     #[test]

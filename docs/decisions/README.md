@@ -38,6 +38,7 @@ These decide between options the records do not cover.
 | [20](0020-the-board-can-show-only-the-groups-you-keep.md) | The board can show only the groups you keep | Accepted; amended |
 | [21](0021-only-kept-uses-the-current-views-grouping.md) | Only-kept uses the current view's grouping | Accepted |
 | [22](0022-ui-toml-changes-the-look-and-the-keys.md) | `ui.toml` changes the look and the keys | Accepted |
+| [23](0023-detached-panes-can-have-rows.md) | Detached panes can have rows | Accepted |
 
 ## Adding or changing one
 

@@ -43,11 +43,12 @@ pub struct Collector {
 }
 
 impl Collector {
-    pub fn spawn(host: Option<String>, tx: Sender<(HostId, HostEvent)>) -> Self {
+    /// `detached` has the observer follow the panes in no window too.
+    pub fn spawn(host: Option<String>, detached: bool, tx: Sender<(HostId, HostEvent)>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let pgid = Arc::new(AtomicI32::new(0));
         let (stop2, pgid2) = (stop.clone(), pgid.clone());
-        thread::spawn(move || supervise(host, &tx, &stop2, &pgid2));
+        thread::spawn(move || supervise(host, detached, &tx, &stop2, &pgid2));
         Self { stop, pgid }
     }
 
@@ -81,6 +82,7 @@ fn kill_group(pgid: i32) {
 
 fn supervise(
     host: Option<String>,
+    detached: bool,
     tx: &Sender<(HostId, HostEvent)>,
     stop: &AtomicBool,
     pgid: &AtomicI32,
@@ -90,7 +92,7 @@ fn supervise(
     let mut backoff = Duration::from_secs(1);
     while !stop.load(Ordering::SeqCst) {
         let started = Instant::now();
-        let reason = match observe(host.as_deref(), stop, pgid, &send) {
+        let reason = match observe(host.as_deref(), detached, stop, pgid, &send) {
             Ok(reason) => reason,
             Err(err) => {
                 send(HostEvent::Failed(err));
@@ -121,11 +123,12 @@ fn supervise(
 /// Runs one observer until it ends or goes silent, and returns why. Err means rex is missing or speaks another contract.
 fn observe(
     host: Option<&str>,
+    detached: bool,
     stop: &AtomicBool,
     pgid: &AtomicI32,
     send: &dyn Fn(HostEvent) -> bool,
 ) -> Result<String> {
-    let mut child = match start(host) {
+    let mut child = match start(host, detached) {
         Ok(child) => child,
         Err(err @ Error::RexNotFound(_)) => return Err(err),
         Err(err) => return Ok(err.to_string()),
@@ -206,14 +209,17 @@ fn last_line(pipe: impl Read + Send + 'static) -> thread::JoinHandle<Option<Stri
     })
 }
 
-fn start(host: Option<&str>) -> Result<Child> {
+fn start(host: Option<&str>, detached: bool) -> Result<Child> {
     let rex = rex::locate()?;
     let mut cmd = rex::command(&rex);
     if let Some(host) = host {
         cmd.args(["-S", host]);
     }
-    cmd.args(["do", "-", "--all", "--fail-fast"])
-        .stdin(Stdio::piped())
+    cmd.args(["do", "-", "--all", "--fail-fast"]);
+    if detached {
+        cmd.args(["--args", r#"{"detached":true}"#]);
+    }
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);

@@ -3040,6 +3040,74 @@ fn config_excludes_hosts_and_rejects_unknown_keys() {
         .stderr(predicate::str::contains("colour"));
 }
 
+/// serve with one done pane, and an observer that sends the detached panes only when it is asked:
+/// the switch, end to end.
+#[test]
+fn panes_detached_gives_a_pane_in_no_window_a_row_and_a_jump_and_off_gives_none() {
+    let serve = Serve::new();
+    let file = serve.dir.path().join("detached.ndjson");
+    let task = serde_json::json!({ "block_id": "block:task", "label": "Port the parser",
+        "title": "", "process": { "name": "node" }, "records": [{ "state": "blocked",
+        "kind": "question", "app": "pi", "msg": "Which color?",
+        "updated_at": "2026-01-01T00:00:00Z" }] });
+    let snapshot = serde_json::json!({ "v": 1, "type": "snapshot", "sessions": [{
+        "session_id": "session:api", "label": "api", "windows": {}, "detached": [task] }] });
+    std::fs::write(&file, format!("{snapshot}\n")).unwrap();
+    let asked = |serve: &Serve| {
+        serve
+            .log_lines()
+            .iter()
+            .any(|line| line.contains("--all") && line.contains(r#"{"detached":true}"#))
+    };
+    serve.rows(&["--host", "local"]);
+    assert!(!asked(&serve), "off by default");
+    let direct = |serve: &Serve| serve.cmd().args(["ls", "--direct"]).assert().success();
+    direct(&serve);
+    let last = |serve: &Serve| serve.log_lines().last().unwrap().clone();
+    assert!(last(&serve).contains(r#""detached":false"#));
+    serve.cmd().args(["serve", "--stop"]).assert().success();
+
+    serve.config("[panes]\ndetached = true\n");
+    let ls = || {
+        let out = serve
+            .cmd()
+            .env("FAKE_REX_OBSERVER_studio", &file)
+            .env("REXBOARD_TEST_RESCAN_SECS", "1")
+            .args(["ls", "--json", "--host", "local"])
+            .output()
+            .unwrap();
+        serde_json::from_slice::<Vec<serde_json::Value>>(&out.stdout).unwrap_or_default()
+    };
+    eventually("the detached row", || !ls().is_empty());
+    assert!(asked(&serve));
+    let rows = ls();
+    let row = row(&rows, "local/block:task");
+    assert_eq!(row["detached"], true);
+    assert_eq!((&row["window_id"], &row["tab"]), (&"".into(), &"".into()));
+    assert_eq!(row["group"], "needs_you");
+    serve
+        .cmd()
+        .args(["jump", "1"])
+        .assert()
+        .success()
+        .stdout("jumped to api › detached › Port the parser on local\n");
+    let jump = serve.jumps().pop().unwrap();
+    assert_eq!(jump["detached"], true);
+    assert_eq!(jump["label"], "Port the parser");
+    direct(&serve);
+    assert!(last(&serve).contains(r#""detached":true"#));
+
+    // serve reads the file again on its own and starts the observers over without the setting.
+    let starts = serve.observer_starts();
+    serve.config("[panes]\ndetached = false\n");
+    eventually("the observers start again", || {
+        serve.observer_starts() >= starts + 2
+    });
+    let log = serve.log_lines();
+    let observer = log.iter().rfind(|line| line.contains("--all")).unwrap();
+    assert!(!observer.contains("detached"), "{observer}");
+}
+
 const BAD_CONFIG: &str = "[hosts]\nexclude = []\n[[mark]\nblock = \"x\"\n";
 
 #[test]

@@ -170,13 +170,52 @@ local scenarios = {
   end,
 }
 
+-- A detached pane: the calls that change the layout are printed as `calls=`, then the window the
+-- app was asked for.
+local function detached(extra)
+  local scene = { host = "local", list = { app("client:l1", "desk", "unix") }, answers = answers,
+    args = { detached = true, window_id = "", label = "seat-a" }, placement = "detached" }
+  for key, value in pairs(extra or {}) do scene[key] = value end
+  return scene
+end
+scenarios["detached"] = function() return detached() end
+scenarios["detached-placed-since"] = function() return detached({ placement = "placed" }) end
+scenarios["detached-no-app"] = function() return detached({ list = {} }) end
+scenarios["detached-move-refused"] = function() return detached({ refuse_move = true }) end
+scenarios["detached-app-declines"] = function()
+  answers["client:l1"] = DECLINE
+  return detached()
+end
+scenarios["detached-app-times-out"] = function()
+  answers["client:l1"] = TIMEOUT
+  return detached()
+end
+
 local scene = assert(scenarios[scenario], "no scenario " .. tostring(scenario))()
 
-local performed = {}
+local performed, calls, window = {}, {}, ""
+local function note(what) calls[#calls + 1] = what end
+local function short(id) return (id:gsub("^block:", "")) end
 local function call(method, args)
   if method == "server.whoami" then return { principal = { node = "desk" } } end
   if method == "client.list" then return { clients = scene.list } end
+  if method == "session.list_blocks" then
+    note("list_blocks")
+    return { blocks = { { block_id = "block:seat-a", placement = scene.placement,
+      window_id = scene.placement == "placed" and "window:desk" or nil } } }
+  end
+  if method == "session.new_window" then
+    note("new_window:" .. (args.focus == false and "unfocused" or "focused"))
+    return { window_id = "window:new", block_ids = { "block:new" } }
+  end
+  if method == "session.move_block" then
+    note("move_block:" .. short(args.block_id) .. ">" .. short(args.anchor_block_id))
+    if scene.refuse_move then return nil, "conflict" end
+  end
+  if method == "block.close" then note("close:" .. short(args.block_id)) end
+  if method == "session.detach_block" then note("detach:" .. short(args.block_id)) end
   if method == "client.perform" then
+    window = args.args.window_id
     local answer = scene.answers[args.client_id]
     local tag = "ok"
     if answer == DECLINE then tag = "declined" elseif answer == TIMEOUT then tag = "timeout" end
@@ -209,8 +248,11 @@ end
 local result = assert(load(source, "jump"))()
 
 local tried = table.concat(performed, ",")
+local moved = scene.placement and (" calls=" .. table.concat(calls, ",")) or ""
+if moved ~= "" and window ~= "" then moved = moved .. " window=" .. window end
+if scene.refuse_move then moved = moved .. " window=" end
 if result.ok then
-  print("ok performed=" .. tried)
+  print("ok performed=" .. tried .. moved)
 elseif result.code then
   local out = "code=" .. result.code
   if result.labels then out = out .. " labels=" .. table.concat(result.labels, ",") end
@@ -218,7 +260,7 @@ elseif result.code then
   if tried ~= "" then out = out .. " performed=" .. tried end
   if result.error then out = out .. " error=" .. result.error end
   if result.host then out = out .. " host=" .. result.host end
-  print(out)
+  print(out .. moved)
 else
-  print("step=" .. tostring(result.step) .. " performed=" .. tried .. " error=" .. tostring(result.error))
+  print("step=" .. tostring(result.step) .. " performed=" .. tried .. " error=" .. tostring(result.error) .. moved)
 end

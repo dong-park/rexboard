@@ -1,6 +1,6 @@
 # 15. Scope and non-goals
 
-**Status:** Accepted, 2026-10-27. Amended 2026-12-25
+**Status:** Accepted, 2026-10-27. Amended 2026-12-30
 
 ## Context
 
@@ -12,7 +12,7 @@ rexboard shows which agent needs you, for how long, and takes you there; it answ
 
 These are out of scope:
 
-- Writing Rex labels or layout: sessions, tabs and pane labels belong to Rex and the tools that set them.
+- Writing Rex labels or layout: sessions, tabs and pane labels belong to Rex and the tools that set them. (A jump to a detached pane opens a window for it since [23](0023-detached-panes-can-have-rows.md).)
 - Reading transcripts, or scraping screens to detect state.
 - A plugin API inside Rex, or sidebar badges: Rex documents neither.
 - In-process plugins: an extension is a process with JSON in and out ([4](0004-extensions-not-a-built-in-core.md)).

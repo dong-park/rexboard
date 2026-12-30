@@ -280,7 +280,7 @@ impl Answer {
             (None, None) => format!(" capturing… {ends}"),
             (None, Some(_)) => ends.to_owned(),
         };
-        let place = path(&[row.pane.session.as_str(), row.pane.tab.as_str()], 24);
+        let place = path(&[row.pane.session.as_str(), row.pane.window()], 24);
         let mut parts = vec![name(row), place, row.pane.host.clone(), harness(row)];
         let room = width.saturating_sub(ends.width() + right.width() + 1);
         let text = |parts: &[String]| clean(&format!(" ANSWER → {} ", parts.join(" · ")));

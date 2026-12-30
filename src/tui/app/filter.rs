@@ -54,6 +54,8 @@ impl App {
             .chain(p.msg.as_ref())
             .chain(Some(shown))
             .chain(p.harness.as_ref())
+            .map(String::as_str)
+            .chain(p.detached.then(|| p.window()))
             .any(|field| field.to_lowercase().contains(&free))
     }
 
@@ -82,7 +84,7 @@ impl App {
             "ask" => return Some(p.ask.as_deref()),
             "harness" => return Some(p.harness.as_deref()),
             "session" => &p.session,
-            "tab" | "window" => &p.tab,
+            "tab" | "window" => p.window(),
             "pane" | "block" => &p.pane,
             _ => {
                 let (field, _) = self

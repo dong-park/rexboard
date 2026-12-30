@@ -70,8 +70,9 @@ In a terminal each line fits its width: `WHAT` is cut first, then `WHERE` (a lon
 | `host` | string | `local`, or the label from `rex hosts` |
 | `session_id` | string | Rex session id |
 | `session` | string | Session label |
-| `window_id` | string | Rex window id |
-| `tab` | string | Window (tab) label |
+| `window_id` | string | Rex window id; empty for a detached pane |
+| `tab` | string | Window (tab) label; empty for a detached pane |
+| `detached` | bool | `true` for a pane in no Rex window, which has a row only with [`[panes] detached`](configuration.md#detached-panes). Left out for every other pane |
 | `block_id` | string | Rex block id of the pane |
 | `pane` | string | Block (pane) label |
 | `title` | string | Terminal title, `""` when none |
@@ -166,8 +167,8 @@ A missing value is `null`. `ids` is `[]` when empty.
 | `process` | `session_id`, `block_id`, `name`, `argv0`, `cwd`, `pid` | The foreground process changed |
 | `child_exited` | `session_id`, `block_id`, `exit_code` | The pane's process exited |
 | `block_created` | `session_id`, `window_id`, `block` | A terminal pane opened, or was placed in a window after it was created without one. `block` has the same shape as a block in `snapshot` |
-| `block_moved` | `session_id`, `block_id`, `window_id` | A pane moved to another window |
-| `block_closed` | `session_id`, `block_id` | A pane closed, or was detached from its window (it comes back as `block_created` once it is placed). A closed pane leaves at once, though Rex holds it about a minute for undo; an undo sends `block_created` again. The same pane can get a second `block_closed` when Rex's own close event comes; treat it as a no-op |
+| `block_moved` | `session_id`, `block_id`, `window_id` | A pane moved to another window. With [`[panes] detached`](configuration.md#detached-panes) an empty `window_id` means it was detached, a pane is also announced (`block_created`) with one, and a session in `snapshot` or `session_created` lists such panes under `detached` |
+| `block_closed` | `session_id`, `block_id` | A pane closed, or, without `[panes] detached`, was detached from its window (it comes back as `block_created` once it is placed). A closed pane leaves at once, though Rex holds it about a minute for undo; an undo sends `block_created` again. The same pane can get a second `block_closed` when Rex's own close event comes; treat it as a no-op |
 | `window_created` | `session_id`, `window_id`, `label` | A tab opened |
 | `window_closed` | `session_id`, `window_id` | A tab closed |
 | `label` | `kind`, `session_id`, `id`, `label` | A session, tab or pane was renamed. `kind` is `session`, `window` or `block`; `id` is that session, window or block id |

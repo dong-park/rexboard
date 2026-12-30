@@ -57,6 +57,67 @@ fn observer_follows_a_block_through_placing_moves_detaches_renames_and_closes() 
     );
 }
 
+#[test]
+fn observer_follows_detached_panes_when_asked_and_moves_them_in_and_out_of_windows() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new(lua())
+        .arg(root.join("tests/fixtures/observer-harness.lua"))
+        .args([root.join("src/lua").to_str().unwrap(), "detached"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        [
+            "snapshot detached:boot",
+            "block_created task -",
+            "block_moved task w",
+            "block_moved task -",
+            "window_closed  w",
+            "block_closed task",
+        ]
+    );
+}
+
+#[test]
+fn a_jump_to_a_detached_pane_places_it_in_a_new_window_first() {
+    assert_eq!(
+        jump("detached"),
+        "ok performed=l1:ok calls=list_blocks,new_window:unfocused,move_block:seat-a>new,close:new window=window:new"
+    );
+    assert_eq!(
+        jump("detached-placed-since"),
+        "ok performed=l1:ok calls=list_blocks window=window:desk",
+        "a pane someone placed meanwhile stays where it is"
+    );
+    assert_eq!(
+        jump("detached-no-app"),
+        "code=no_app calls=",
+        "nothing moves with no app to show it"
+    );
+}
+
+#[test]
+fn a_failed_jump_leaves_a_detached_pane_detached_unless_the_app_may_still_switch() {
+    let refused = jump("detached-app-declines");
+    assert!(refused.starts_with("code=no_window"), "{refused}");
+    assert!(refused.contains("close:new,detach:seat-a"), "{refused}");
+    let full = jump("detached-move-refused");
+    assert!(full.starts_with("step=session.move_block"), "{full}");
+    assert!(
+        full.contains("move_block:seat-a>new,close:new window="),
+        "the placeholder never stays: {full}"
+    );
+    let slow = jump("detached-app-times-out");
+    assert!(slow.starts_with("step=session.select"), "{slow}");
+    assert!(!slow.contains("detach:"), "{slow}");
+}
+
 fn answer(front: &str, title: &str) -> String {
     answer_on(front, title, &[])
 }

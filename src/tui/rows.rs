@@ -81,7 +81,7 @@ fn value(
         What::Cost => usage?.cost_usd.map(|usd| (dollars(usd), soft, Some(usd)))?,
         What::Host => (row.pane.host.clone(), theme::quiet(), None),
         What::Session => (row.pane.session.clone(), place, None),
-        What::Tab => (row.pane.tab.clone(), place, None),
+        What::Tab => (row.pane.window().to_owned(), place, None),
         What::Pane => (name(row), place, None),
         What::Title => plain(bare_title(&row.pane.title).to_owned()),
         What::Msg => {
